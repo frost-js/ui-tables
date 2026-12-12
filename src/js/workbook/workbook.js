@@ -1,5 +1,5 @@
 import Zip from '../zip/zip.js';
-import { colName, escape, formatDate } from './helpers.js';
+import { colName, escape, formatDate, formatTime, hasExcelPrecision } from './helpers.js';
 import { templates } from './templates.js';
 
 // These indexes match the cellXfs entries in the workbook's styles template.
@@ -178,10 +178,10 @@ export default class Workbook {
             content = value ? 1 : 0;
         } else if (
             (typeof value === 'number' && Number.isFinite(value)) ||
-            /^[-+]?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/.test(text)
+            (/^[-+]?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/.test(text) && hasExcelPrecision(text))
         ) {
             content = Number(value);
-        } else if (/^[-+]?\d+(?:\.\d+)?%$/.test(text)) {
+        } else if (/^[-+]?\d+(?:\.\d+)?%$/.test(text) && hasExcelPrecision(text)) {
             content = Number.parseFloat(text) / 100;
             style ??= text.includes('.') ? cellStyles.decimalPercent : cellStyles.percent;
         } else {
@@ -205,7 +205,7 @@ export default class Workbook {
                     );
                     style ??= match[4] ? cellStyles.dateTime : cellStyles.date;
                 } else if (time) {
-                    content = formatDate(0, 0, 0, ...time.slice(1));
+                    content = formatTime(...time.slice(1));
                     style ??= cellStyles.time;
                 }
             } catch {

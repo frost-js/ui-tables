@@ -672,6 +672,7 @@ Unknown scopes or out-of-range column indexes throw `RangeError`; a nonarray col
 
 - CSV quotes commas, quotes and line breaks. Formula-like strings are prefixed with an apostrophe by default; `escapeFormulae: false` opts out. Numeric negatives remain numbers.
 - XLSX preserves zero, booleans, Unicode and string formulas as text. Recognized `YYYY-MM-DD`, `DD/MM/YYYY`, optional ` HH:mm:ss`, `HH:mm:ss`, numeric and percentage values receive spreadsheet values/styles. Dates use Excel's 1900 system. Invalid date-like strings remain text.
+- Numeric and percentage strings with more than 15 significant digits stay as text in XLSX. Supply exact values as strings to avoid losing precision before export.
 - Print uses text titles/values, copies table direction/classes and document styles, waits for styles/fonts, and closes after printing. Blocked popups are ignored. Browser print dialogs and settings remain browser-owned.
 
 ## Data attributes

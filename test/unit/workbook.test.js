@@ -6,6 +6,7 @@ test.describe('Workbook', () => {
     test.describe('numeric cells', () => {
         for (const { name, value, expected, type = null, style = null } of [
             { name: 'zero', value: 0, expected: 0 },
+            { name: 'a 15-digit decimal', value: '0.123456789012345', expected: 0.123456789012345 },
             { name: 'false', value: false, expected: 0, type: 'b' },
             { name: 'true', value: true, expected: 1, type: 'b' },
             { name: 'a decimal percentage', value: '12.5%', expected: 0.125, style: '3' },
@@ -20,6 +21,7 @@ test.describe('Workbook', () => {
                 style: '6',
             },
             { name: 'a time', value: '12:30:00', expected: 12.5 / 24, style: '5' },
+            { name: 'midnight', value: '00:00:00', expected: 0, style: '5' },
         ]) {
             test(`serializes ${name} with its spreadsheet type and format`, async () => {
                 const workbook = new Workbook();
@@ -47,6 +49,12 @@ test.describe('Workbook', () => {
             },
             { name: 'Unicode', value: 'Café 🌨️', encoded: 'Café 🌨️' },
             { name: 'an invalid date', value: '2024-02-30', encoded: '2024-02-30' },
+            { name: 'an all-zero date', value: '0000-00-00', encoded: '0000-00-00' },
+            { name: 'a year-zero date', value: '0000-12-31', encoded: '0000-12-31' },
+            { name: 'a year-zero date and time', value: '31/12/0000 12:30:00', encoded: '31/12/0000 12:30:00' },
+            { name: 'a long decimal', value: '123456789012345.6789', encoded: '123456789012345.6789' },
+            { name: 'a long fraction', value: '-0.1234567890123456', encoded: '-0.1234567890123456' },
+            { name: 'a long percentage', value: '12345678901234.56%', encoded: '12345678901234.56%' },
             { name: 'an invalid time', value: '25:00:00', encoded: '25:00:00' },
             { name: 'formula-like text', value: '=1+1', encoded: '=1+1' },
             { name: 'replacement tokens', value: '$$ $& $` $\'', encoded: '$$ $&amp; $` $&apos;' },
