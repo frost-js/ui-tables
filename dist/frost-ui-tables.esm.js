@@ -1925,6 +1925,145 @@ function validateRows(rows) {
 	for (const row of rows) if (!Array.isArray(row) && !$._isPlainObject(row)) throw new TypeError("Results must be an array of arrays or plain objects.");
 }
 
+// src/js/pagination.js
+/**
+* Gets the offset of the last page, including for empty results.
+* @param {number} count The number of matching rows.
+* @param {number} limit The page length.
+* @returns {number} The zero-based row offset.
+*/
+function getLastOffset(count, limit) {
+	return (getPageCount(count, limit) - 1) * limit;
+}
+/**
+* Counts pages, keeping the first page available for empty results.
+* @param {number} count The number of matching rows.
+* @param {number} limit The page length.
+* @returns {number} The number of pages.
+*/
+function getPageCount(count, limit) {
+	return Math.max(1, Math.ceil(count / limit));
+}
+/**
+* Gets the window of up to five numbered page links.
+* @param {number} page The current page.
+* @param {number} total The number of pages.
+* @returns {{startPage: number, endPage: number}} The inclusive page range.
+*/
+function getPageRange(page, total) {
+	const startPage = Math.max(1, Math.min(page - 2, total - 4));
+	return {
+		startPage,
+		endPage: Math.min(total, startPage + 4)
+	};
+}
+
+// src/js/rows.js
+/** @import { TableColumn, TableFilter, TableOrder } from './table.js'; */
+/**
+* Filters local rows by search term, column filters and row predicate in order.
+* @param {number[]} indexes The source row indexes.
+* @param {object} options The filter settings.
+* @param {TableColumn[]} options.columns The normalized columns.
+* @param {string} options.term The lowercase search term.
+* @param {TableFilter[]} options.filters The column filters.
+* @param {function(number, number): *} options.getValue Resolves a filter value.
+* @param {(function(number): boolean)|null} options.rowFilter The optional row predicate.
+* @param {function(): boolean} options.active Whether the draw is still current.
+* @returns {number[]|null} The matching indexes, or null if interrupted.
+*/
+function filterIndexes(indexes, { columns, term, filters, getValue, rowFilter, active }) {
+	if (term) {
+		const matches = [];
+		for (const rowIndex of indexes) for (const [index, column] of columns.entries()) {
+			if (!column.searchable) continue;
+			const value = getValue(rowIndex, index);
+			if (!active()) return null;
+			if (String(value ?? "").toLocaleLowerCase().includes(term)) {
+				matches.push(rowIndex);
+				break;
+			}
+		}
+		indexes = matches;
+	}
+	for (const filter of filters) {
+		const matches = [];
+		const column = columns[filter.column];
+		for (const rowIndex of indexes) {
+			const value = getValue(rowIndex, filter.column);
+			if (!active()) return null;
+			if (matchesFilter(value, filter, column.type)) matches.push(rowIndex);
+		}
+		indexes = matches;
+	}
+	if (rowFilter) {
+		const matches = [];
+		for (const rowIndex of indexes) {
+			const match = rowFilter(rowIndex);
+			if (!active()) return null;
+			if (typeof match !== "boolean") throw new TypeError("Row filters must return a boolean.");
+			if (match) matches.push(rowIndex);
+		}
+		indexes = matches;
+	}
+	return indexes;
+}
+/**
+* Sorts local rows, resolving each sort key once per row.
+* @param {number[]} indexes The row indexes to sort in place.
+* @param {object} options The ordering settings.
+* @param {TableColumn[]} options.columns The normalized columns.
+* @param {TableOrder[]} options.order The expanded column ordering.
+* @param {function(number, number): *} options.getValue Resolves a sort value.
+* @param {function(number, *, *): number} options.compare Invokes a column's custom comparator.
+* @param {function(): boolean} options.active Whether the draw is still current.
+* @returns {number[]|null} The ordered indexes, or null if interrupted.
+*/
+function sortIndexes(indexes, { columns, order, getValue, compare, active }) {
+	if (!order.length) return indexes;
+	const values = /* @__PURE__ */ new Map();
+	for (const rowIndex of indexes) {
+		const row = [];
+		for (const [index] of order) {
+			const column = columns[index];
+			const raw = getValue(rowIndex, index);
+			if (!active()) return null;
+			row.push({
+				raw,
+				value: normalizeSortValue(raw, column.type)
+			});
+		}
+		values.set(rowIndex, row);
+	}
+	indexes.sort((a, b) => {
+		if (!active()) return 0;
+		for (const [key, [index, direction]] of order.entries()) {
+			const column = columns[index];
+			const aValue = values.get(a)[key];
+			const bValue = values.get(b)[key];
+			if (column.type !== "auto" && (aValue.value === null || bValue.value === null)) {
+				if (aValue.value === bValue.value) continue;
+				return aValue.value === null ? 1 : -1;
+			}
+			let difference;
+			if (column.compare) {
+				difference = compare(index, aValue.raw, bValue.raw);
+				if (!active()) return 0;
+				if (!Number.isFinite(difference)) throw new TypeError("Column compare must return a finite number.");
+			} else if (column.type === "number" || column.type === "date" || column.type === "auto" && $._isNumeric(aValue.value) && $._isNumeric(bValue.value)) difference = Number(aValue.value) - Number(bValue.value);
+			else {
+				const aText = String(aValue.value ?? "").toLocaleLowerCase();
+				const bText = String(bValue.value ?? "").toLocaleLowerCase();
+				difference = aText.localeCompare(bText);
+			}
+			if (difference) return direction === "desc" ? -difference : difference;
+		}
+		return a - b;
+	});
+	if (!active()) return null;
+	return indexes;
+}
+
 // src/js/table.js
 var document = $.getContext();
 var window = $.getWindow();
@@ -2814,7 +2953,7 @@ var Table = class extends BaseComponent {
 		if (!this.node || !this.options.paging) return;
 		page = Number(page);
 		if (!Number.isSafeInteger(page)) throw new RangeError("Page must be an integer.");
-		const pages = Math.max(1, Math.ceil(this.#filtered / this.#limit));
+		const pages = getPageCount(this.#filtered, this.#limit);
 		this.#offset = (Math.min(pages, Math.max(1, page)) - 1) * this.#limit;
 		$.triggerEvent(this.node, "page.ui.table");
 		if (this.node) this.#load();
@@ -3173,7 +3312,7 @@ var Table = class extends BaseComponent {
 		this.#total = response.total;
 		this.#filtered = response.filtered;
 		if (this.options.paging && this.#offset >= this.#filtered && this.#offset > 0) {
-			this.#offset = Math.max(0, (Math.ceil(this.#filtered / this.#limit) - 1) * this.#limit);
+			this.#offset = getLastOffset(this.#filtered, this.#limit);
 			this.#load();
 			return;
 		}
@@ -3383,7 +3522,7 @@ var Table = class extends BaseComponent {
 	*/
 	#refreshResults() {
 		this.#page = this.options.paging ? 1 + this.#offset / this.#limit : 1;
-		this.#totalPages = this.options.paging ? Math.max(1, Math.ceil(this.#filtered / this.#limit)) : 1;
+		this.#totalPages = this.options.paging ? getPageCount(this.#filtered, this.#limit) : 1;
 		if (this.options.getResults) this.#rowIndexes = this.#data.map((_, index) => index);
 	}
 	/**
@@ -3799,8 +3938,7 @@ var Table = class extends BaseComponent {
 		setDisabled(prevPage, this.#page === 1);
 		setDisabled(nextPage, this.#page === this.#totalPages);
 		setDisabled(lastPage, this.#page === this.#totalPages);
-		const startPage = Math.max(1, Math.min(this.#page - 2, this.#totalPages - 4));
-		const endPage = Math.min(this.#totalPages, startPage + 4);
+		const { startPage, endPage } = getPageRange(this.#page, this.#totalPages);
 		const pageLinks = {};
 		for (const child of children) {
 			const link = $.findOne(":scope > [data-ui-page]", child);
@@ -4179,50 +4317,13 @@ var Table = class extends BaseComponent {
 	*/
 	#sortIndexes(indexes) {
 		const version = this.#drawVersion;
-		const active = () => this.node && version === this.#drawVersion;
-		const order = this.options.ordering ? this.#getOrder() : [];
-		if (!order.length) return indexes;
-		const values = /* @__PURE__ */ new Map();
-		for (const rowIndex of indexes) {
-			const row = [];
-			for (const [index] of order) {
-				const column = this.#columns[index];
-				const raw = this.#getValue(rowIndex, index, "sort");
-				if (!active()) return null;
-				row.push({
-					raw,
-					value: normalizeSortValue(raw, column.type)
-				});
-			}
-			values.set(rowIndex, row);
-		}
-		indexes.sort((a, b) => {
-			if (!active()) return 0;
-			for (const [key, [index, direction]] of order.entries()) {
-				const column = this.#columns[index];
-				const aValue = values.get(a)[key];
-				const bValue = values.get(b)[key];
-				if (column.type !== "auto" && (aValue.value === null || bValue.value === null)) {
-					if (aValue.value === bValue.value) continue;
-					return aValue.value === null ? 1 : -1;
-				}
-				let difference;
-				if (column.compare) {
-					difference = column.compare.call(this, aValue.raw, bValue.raw, { column: index });
-					if (!active()) return 0;
-					if (!Number.isFinite(difference)) throw new TypeError("Column compare must return a finite number.");
-				} else if (column.type === "number" || column.type === "date" || column.type === "auto" && $._isNumeric(aValue.value) && $._isNumeric(bValue.value)) difference = Number(aValue.value) - Number(bValue.value);
-				else {
-					const aText = String(aValue.value ?? "").toLocaleLowerCase();
-					const bText = String(bValue.value ?? "").toLocaleLowerCase();
-					difference = aText.localeCompare(bText);
-				}
-				if (difference) return direction === "desc" ? -difference : difference;
-			}
-			return a - b;
+		return sortIndexes(indexes, {
+			columns: this.#columns,
+			order: this.options.ordering ? this.#getOrder() : [],
+			getValue: (row, index) => this.#getValue(row, index, "sort"),
+			compare: (index, a, b) => this.#columns[index].compare.call(this, a, b, { column: index }),
+			active: () => this.node && version === this.#drawVersion
 		});
-		if (!active()) return null;
-		return indexes;
 	}
 	/**
 	* Synchronizes picker checkboxes without replacing focused controls.
@@ -4307,48 +4408,22 @@ var Table = class extends BaseComponent {
 	#updateLocal() {
 		const version = this.#drawVersion;
 		const active = () => this.node && version === this.#drawVersion;
-		const term = this.#term.toLocaleLowerCase();
-		let indexes = this.#data.map((_, index) => index);
-		if (term) {
-			const matches = [];
-			for (const rowIndex of indexes) for (const [index, column] of this.#columns.entries()) {
-				if (!column.searchable) continue;
-				const value = this.#getValue(rowIndex, index, "filter");
-				if (!active()) return;
-				if (String(value ?? "").toLocaleLowerCase().includes(term)) {
-					matches.push(rowIndex);
-					break;
-				}
-			}
-			indexes = matches;
-		}
-		for (const filter of this.#filters) {
-			const matches = [];
-			const column = this.#columns[filter.column];
-			for (const rowIndex of indexes) {
-				const value = this.#getValue(rowIndex, filter.column, "filter");
-				if (!active()) return;
-				if (matchesFilter(value, filter, column.type)) matches.push(rowIndex);
-			}
-			indexes = matches;
-		}
-		if (this.#rowFilter) {
-			const matches = [];
-			for (const rowIndex of indexes) {
-				const match = this.#rowFilter.call(this, this.#data[rowIndex]);
-				if (!active()) return;
-				if (typeof match !== "boolean") throw new TypeError("Row filters must return a boolean.");
-				if (match) matches.push(rowIndex);
-			}
-			indexes = matches;
-		}
+		let indexes = filterIndexes(this.#data.map((_, index) => index), {
+			columns: this.#columns,
+			term: this.#term.toLocaleLowerCase(),
+			filters: this.#filters,
+			getValue: (row, index) => this.#getValue(row, index, "filter"),
+			rowFilter: this.#rowFilter ? (row) => this.#rowFilter.call(this, this.#data[row]) : null,
+			active
+		});
+		if (!indexes) return;
 		indexes = this.#sortIndexes(indexes);
 		if (!indexes || !active()) return;
 		this.#filteredIndexes = indexes;
 		this.#total = this.#data.length;
 		this.#filtered = indexes.length;
 		if (this.options.paging) {
-			const lastOffset = Math.max(0, (Math.ceil(indexes.length / this.#limit) - 1) * this.#limit);
+			const lastOffset = getLastOffset(this.#filtered, this.#limit);
 			this.#offset = Math.min(this.#offset, lastOffset);
 			indexes = indexes.slice(this.#offset, this.#offset + this.#limit);
 		} else this.#offset = 0;
