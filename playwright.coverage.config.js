@@ -1,6 +1,7 @@
 import process from 'node:process';
 import { defineConfig } from '@playwright/test';
 import baseConfig from './playwright.config.js';
+import unitConfig from './playwright.unit.config.js';
 
 process.env.FROST_UI_TABLES_COVERAGE = 'true';
 
@@ -13,6 +14,10 @@ export default defineConfig({
         {
             name: 'coverage',
             use: { browserName: 'chromium' },
+        },
+        {
+            ...unitConfig,
+            name: 'unit',
         },
     ],
     reporter: [
@@ -30,7 +35,10 @@ export default defineConfig({
                         'html',
                         'lcovonly',
                     ],
-                    entryFilter: (entry) => normalizePath(entry.url).endsWith('/assets/frost-ui-tables.js'),
+                    entryFilter: (entry) => entry.url.startsWith('file:') ||
+                        normalizePath(entry.url).endsWith('/assets/frost-ui-tables.js'),
+                    // Playwright maps unit modules to bare filenames. Keep their source directories.
+                    sourcePath: (filePath, { distFile }) => distFile?.startsWith('src/') ? distFile : filePath,
                     sourceFilter: (sourcePath) => {
                         const normalizedPath = normalizePath(sourcePath);
 

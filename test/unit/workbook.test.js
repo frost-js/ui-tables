@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '#unit';
 import Workbook from '../../src/js/workbook/workbook.js';
 import { readZip } from '../support/exports.js';
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '#unit';
 import Zip from '../../src/js/zip/zip.js';
 import { readZip } from '../support/exports.js';
 
