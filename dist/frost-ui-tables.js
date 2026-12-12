@@ -4,7 +4,7 @@
   (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory((global.UI = global.UI || {}), global.UI,global.fQuery));
 })(this, function(exports, _fr0st_ui, _fr0st_query) {
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
-//#region \0rolldown/runtime.js
+// \0rolldown/runtime.js
 	var __create = Object.create;
 	var __defProp = Object.defineProperty;
 	var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -13,12 +13,12 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 	var __hasOwnProp = Object.prototype.hasOwnProperty;
 	var __copyProps = (to, from, except, desc) => {
 		if (from && typeof from === "object" || typeof from === "function") {
-			for (var keys = __getOwnPropNames(from), i = 0, n = keys.length, key; i < n; i++) {
-				key = keys[i];
+			for (let key of __getOwnPropNames(from)) {
 				if (!__hasOwnProp.call(to, key) && key !== except) {
+					desc = __getOwnPropDesc(from, key);
 					__defProp(to, key, {
-						get: ((k) => from[k]).bind(null, key),
-						enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+						get: desc && desc.get && !desc.configurable ? desc.get : () => from[key],
+						enumerable: !desc || desc.enumerable
 					});
 				}
 			}
@@ -30,10 +30,9 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		enumerable: true
 	}) : target, mod));
 
-//#endregion
 _fr0st_query = __toESM(_fr0st_query, 1);
 
-//#region src/js/dom.js
+// src/js/dom.js
 	var document$2 = _fr0st_query.default.getContext();
 	var window$2 = _fr0st_query.default.getWindow();
 	/**
@@ -164,8 +163,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	}
 
-//#endregion
-//#region src/js/zip/helpers.js
+// src/js/zip/helpers.js
 	var encoder = new TextEncoder();
 	var bitReverseTable = null;
 	var crc32Table = null;
@@ -252,15 +250,14 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			crc32Table = /* @__PURE__ */ new Uint32Array(256);
 			for (let i = 0; i < 256; i++) {
 				let checksum = i;
-				for (let j = 0; j < 8; j++) checksum = checksum & 1 ? 3988292384 ^ checksum >>> 1 : checksum >>> 1;
+				for (let j = 0; j < 8; j++) checksum = checksum & 1 ? 0xedb88320 ^ checksum >>> 1 : checksum >>> 1;
 				crc32Table[i] = checksum >>> 0;
 			}
 		}
 		return crc32Table;
 	}
 
-//#endregion
-//#region src/js/zip/crc32.js
+// src/js/zip/crc32.js
 /**
 	* Calculates and updates ZIP CRC32 checksums.
 	* Adapted from https://github.com/imaya/zlib.js/blob/develop/src/crc32.js
@@ -286,7 +283,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		*/
 		static update(data, checksum, position = 0, length = null) {
 			if (length === null) length = data.length;
-			checksum ^= 4294967295;
+			checksum ^= 0xffffffff;
 			const table = getCrc32Table();
 			for (let i = length & 7; i--; ++position) checksum = checksum >>> 8 ^ table[(checksum ^ data[position]) & 255];
 			for (let i = length >> 3; i--; position += 8) {
@@ -299,12 +296,11 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				checksum = checksum >>> 8 ^ table[(checksum ^ data[position + 6]) & 255];
 				checksum = checksum >>> 8 ^ table[(checksum ^ data[position + 7]) & 255];
 			}
-			return (checksum ^ 4294967295) >>> 0;
+			return (checksum ^ 0xffffffff) >>> 0;
 		}
 	};
 
-//#endregion
-//#region src/js/zip/bit-stream.js
+// src/js/zip/bit-stream.js
 /**
 	* Writes the bit stream used by DEFLATE.
 	* Adapted from https://github.com/imaya/zlib.js/blob/develop/src/bitstream.js
@@ -371,8 +367,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/zip/heap.js
+// src/js/zip/heap.js
 /**
 	* Stores symbol frequencies in a max heap.
 	* Adapted from https://github.com/imaya/zlib.js/blob/develop/src/heap.js
@@ -449,8 +444,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/zip/huffman.js
+// src/js/zip/huffman.js
 /**
 	* Gets the Huffman codes from the code lengths.
 	* @param {Uint8Array} lengths The code lengths.
@@ -636,8 +630,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		return codeLengths;
 	}
 
-//#endregion
-//#region src/js/zip/lz77-helpers.js
+// src/js/zip/lz77-helpers.js
 	var lengthCodeTable = null;
 	/**
 	* Gets the DEFLATE symbol, extra-bit value, and bit count for a match length.
@@ -975,8 +968,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		return getLengthCodeTable()[length];
 	}
 
-//#endregion
-//#region src/js/zip/lz77-match.js
+// src/js/zip/lz77-match.js
 /**
 	* Encodes a repeated byte sequence as DEFLATE length and distance symbols.
 	* Adapted from https://github.com/imaya/zlib.js/blob/develop/src/rawdeflate.js
@@ -1016,8 +1008,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/zip/raw-deflate.js
+// src/js/zip/raw-deflate.js
 /**
 	* @typedef {object} RawDeflateOptions
 	* @property {number} [lazy=0] Defers shorter matches to compare the next byte's match; zero disables deferral.
@@ -1246,8 +1237,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/zip/zip.js
+// src/js/zip/zip.js
 /**
 	* Builds ZIP archives from UTF-8 files.
 	* Adapted from https://github.com/shuchkin/simplexlsxgen/blob/master/src/SimpleXLSXGen.php
@@ -1348,8 +1338,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/workbook/helpers.js
+// src/js/workbook/helpers.js
 /**
 	* Converts a one-based Excel column number to its letter name.
 	* @param {number} num The column number.
@@ -1432,8 +1421,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		return text.replace(/\D/g, "").replace(/^0+/, "").length <= 15;
 	}
 
-//#endregion
-//#region src/js/workbook/templates.js
+// src/js/workbook/templates.js
 	var templates = {
 		"[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Override PartName=\"/_rels/.rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/><Override PartName=\"/xl/_rels/workbook.xml.rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>{sheets}<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/></Types>",
 		"_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/></Relationships>",
@@ -1446,8 +1434,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		"xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><fileVersion appName=\"FrostUI-Tables\"/><sheets>{sheets}</sheets></workbook>"
 	};
 
-//#endregion
-//#region src/js/workbook/workbook.js
+// src/js/workbook/workbook.js
 	var cellStyles = {
 		percent: 2,
 		decimalPercent: 3,
@@ -1633,8 +1620,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/buttons.js
+// src/js/buttons.js
 /** @import { TableButton } from './table.js'; */
 	var document$1 = _fr0st_query.default.getContext();
 	var window$1 = _fr0st_query.default.getWindow();
@@ -1713,8 +1699,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	}
 
-//#endregion
-//#region src/js/data.js
+// src/js/data.js
 /** @import { TableColumn, TableFilter, TableOptions, TableOrder, TableRow, TableState } from './table.js'; */
 	/**
 	* Copies only the branches affected by a dot-path write, including wildcards.
@@ -1971,8 +1956,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		for (const row of rows) if (!Array.isArray(row) && !_fr0st_query.default._isPlainObject(row)) throw new TypeError("Results must be an array of arrays or plain objects.");
 	}
 
-//#endregion
-//#region src/js/table.js
+// src/js/table.js
 	var document = _fr0st_query.default.getContext();
 	var window = _fr0st_query.default.getWindow();
 	/** @typedef {Array<*>|Record<string, *>} TableRow */
@@ -2495,7 +2479,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				this.#originalClass = _fr0st_query.default.getAttribute(node, "class");
 				this.#originalDescription = _fr0st_query.default.getAttribute(node, "aria-describedby");
 				this.#originalBusy = _fr0st_query.default.getAttribute(node, "aria-busy");
-				this.#limit = this.options.paging ? normalizePageLength(this.options.length) : Infinity;
+				this.#limit = this.options.paging ? normalizePageLength(this.options.length) : 1e400;
 				for (const length of this.options.lengths) normalizePageLength(length);
 				const rowId = this.options.rowId;
 				if (rowId !== null && typeof rowId !== "function" && (typeof rowId !== "string" || !rowId.length) && (!Number.isSafeInteger(rowId) || rowId < 0)) throw new TypeError("Row ID must be a data key, callback, or null.");
@@ -3030,7 +3014,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			this.#term = normalized.search;
 			this.#filters = normalized.filters;
 			this.#order = normalized.order;
-			this.#limit = normalized.length ?? Infinity;
+			this.#limit = normalized.length ?? 1e400;
 			this.#offset = this.options.paging ? (normalized.page - 1) * this.#limit : 0;
 			for (const [index, column] of normalized.columns.entries()) this.#columns[index].visible = column.visible;
 			if (this.#searchInput) _fr0st_query.default.setValue(this.#searchInput, this.#term);
@@ -4460,12 +4444,10 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	};
 
-//#endregion
-//#region src/js/index.js
+// src/js/index.js
 	(0, _fr0st_ui.initComponent)("table", Table);
 	var js_default = Table;
 
-//#endregion
 exports.Table = js_default;
 });
 //# sourceMappingURL=frost-ui-tables.js.map
