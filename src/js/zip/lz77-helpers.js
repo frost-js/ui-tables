@@ -69,25 +69,6 @@ function generateLengthCodes(length) {
 }
 
 /**
- * Gets the cached length codes for DEFLATE matches of 3 to 258 bytes.
- * @returns {number[]} The packed length code table.
- */
-function getLengthCodeTable() {
-    if (!lengthCodeTable) {
-        lengthCodeTable = [];
-
-        for (let i = 3; i <= 258; i++) {
-            const codes = generateLengthCodes(i);
-
-            // Pack the symbol into 16 bits, followed by the extra value and bit count in 8 bits each.
-            lengthCodeTable[i] = (codes[2] << 24) | (codes[1] << 16) | codes[0];
-        }
-    }
-
-    return lengthCodeTable;
-}
-
-/**
  * Gets the distance code.
  * @param {number} distance The distance.
  * @returns {[number, number, number]} The distance symbol, extra-bit value, and bit count.
@@ -164,4 +145,23 @@ export function getDistanceCode(distance) {
  */
 export function getLengthCode(length) {
     return getLengthCodeTable()[length];
+}
+
+/**
+ * Gets the cached length codes for DEFLATE matches of 3 to 258 bytes.
+ * @returns {number[]} The packed length code table.
+ */
+function getLengthCodeTable() {
+    if (!lengthCodeTable) {
+        lengthCodeTable = [];
+
+        for (let i = 3; i <= 258; i++) {
+            const codes = generateLengthCodes(i);
+
+            // Pack the symbol into 16 bits, followed by the extra value and bit count in 8 bits each.
+            lengthCodeTable[i] = (codes[2] << 24) | (codes[1] << 16) | codes[0];
+        }
+    }
+
+    return lengthCodeTable;
 }

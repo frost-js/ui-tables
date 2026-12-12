@@ -4,21 +4,21 @@ let bitReverseTable = null;
 let crc32Table = null;
 
 /**
- * Encodes a string as UTF-8 bytes.
- * @param {string} string The string.
- * @returns {Uint8Array} The encoded string.
- */
-export function encode(string) {
-    return encoder.encode(string);
-}
-
-/**
  * Gets the UTF-8 byte length of a string.
  * @param {string} string The string.
  * @returns {number} The byte length.
  */
 export function byteLength(string) {
     return encode(string).length;
+}
+
+/**
+ * Encodes a string as UTF-8 bytes.
+ * @param {string} string The string.
+ * @returns {Uint8Array} The encoded string.
+ */
+export function encode(string) {
+    return encoder.encode(string);
 }
 
 /**
@@ -74,6 +74,28 @@ function getBitReverseTable() {
 }
 
 /**
+ * Gets the cached CRC32 table for the polynomial used by ZIP.
+ * @returns {Uint32Array} The CRC32 table.
+ */
+export function getCrc32Table() {
+    if (!crc32Table) {
+        crc32Table = new Uint32Array(256);
+
+        for (let i = 0; i < 256; i++) {
+            let checksum = i;
+
+            for (let j = 0; j < 8; j++) {
+                checksum = (checksum & 1) ? (0xedb88320 ^ (checksum >>> 1)) : (checksum >>> 1);
+            }
+
+            crc32Table[i] = checksum >>> 0;
+        }
+    }
+
+    return crc32Table;
+}
+
+/**
  * Reverses the bits within a byte.
  * @param {number} byte The byte to reverse.
  * @returns {number} The reversed number.
@@ -94,26 +116,4 @@ export function reverseUint32(number) {
         (table[number >>> 8 & 0xff] << 16) |
         (table[number >>> 16 & 0xff] << 8) |
         table[number >>> 24 & 0xff];
-}
-
-/**
- * Gets the cached CRC32 table for the polynomial used by ZIP.
- * @returns {Uint32Array} The CRC32 table.
- */
-export function getCrc32Table() {
-    if (!crc32Table) {
-        crc32Table = new Uint32Array(256);
-
-        for (let i = 0; i < 256; i++) {
-            let checksum = i;
-
-            for (let j = 0; j < 8; j++) {
-                checksum = (checksum & 1) ? (0xedb88320 ^ (checksum >>> 1)) : (checksum >>> 1);
-            }
-
-            crc32Table[i] = checksum >>> 0;
-        }
-    }
-
-    return crc32Table;
 }

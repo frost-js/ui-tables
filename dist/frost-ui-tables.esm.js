@@ -137,20 +137,20 @@ var encoder = new TextEncoder();
 var bitReverseTable = null;
 var crc32Table = null;
 /**
-* Encodes a string as UTF-8 bytes.
-* @param {string} string The string.
-* @returns {Uint8Array} The encoded string.
-*/
-function encode(string) {
-	return encoder.encode(string);
-}
-/**
 * Gets the UTF-8 byte length of a string.
 * @param {string} string The string.
 * @returns {number} The byte length.
 */
 function byteLength(string) {
 	return encode(string).length;
+}
+/**
+* Encodes a string as UTF-8 bytes.
+* @param {string} string The string.
+* @returns {Uint8Array} The encoded string.
+*/
+function encode(string) {
+	return encoder.encode(string);
 }
 /**
 * Encodes an unsigned 16-bit integer in little-endian byte order.
@@ -194,6 +194,21 @@ function getBitReverseTable() {
 	return bitReverseTable;
 }
 /**
+* Gets the cached CRC32 table for the polynomial used by ZIP.
+* @returns {Uint32Array} The CRC32 table.
+*/
+function getCrc32Table() {
+	if (!crc32Table) {
+		crc32Table = /* @__PURE__ */ new Uint32Array(256);
+		for (let i = 0; i < 256; i++) {
+			let checksum = i;
+			for (let j = 0; j < 8; j++) checksum = checksum & 1 ? 0xedb88320 ^ checksum >>> 1 : checksum >>> 1;
+			crc32Table[i] = checksum >>> 0;
+		}
+	}
+	return crc32Table;
+}
+/**
 * Reverses the bits within a byte.
 * @param {number} byte The byte to reverse.
 * @returns {number} The reversed number.
@@ -209,21 +224,6 @@ function reverseByte(byte) {
 function reverseUint32(number) {
 	const table = getBitReverseTable();
 	return table[number & 255] << 24 | table[number >>> 8 & 255] << 16 | table[number >>> 16 & 255] << 8 | table[number >>> 24 & 255];
-}
-/**
-* Gets the cached CRC32 table for the polynomial used by ZIP.
-* @returns {Uint32Array} The CRC32 table.
-*/
-function getCrc32Table() {
-	if (!crc32Table) {
-		crc32Table = /* @__PURE__ */ new Uint32Array(256);
-		for (let i = 0; i < 256; i++) {
-			let checksum = i;
-			for (let j = 0; j < 8; j++) checksum = checksum & 1 ? 0xedb88320 ^ checksum >>> 1 : checksum >>> 1;
-			crc32Table[i] = checksum >>> 0;
-		}
-	}
-	return crc32Table;
 }
 
 // src/js/zip/crc32.js
@@ -756,20 +756,6 @@ function generateLengthCodes(length) {
 	}
 }
 /**
-* Gets the cached length codes for DEFLATE matches of 3 to 258 bytes.
-* @returns {number[]} The packed length code table.
-*/
-function getLengthCodeTable() {
-	if (!lengthCodeTable) {
-		lengthCodeTable = [];
-		for (let i = 3; i <= 258; i++) {
-			const codes = generateLengthCodes(i);
-			lengthCodeTable[i] = codes[2] << 24 | codes[1] << 16 | codes[0];
-		}
-	}
-	return lengthCodeTable;
-}
-/**
 * Gets the distance code.
 * @param {number} distance The distance.
 * @returns {[number, number, number]} The distance symbol, extra-bit value, and bit count.
@@ -935,6 +921,20 @@ function getDistanceCode(distance) {
 */
 function getLengthCode(length) {
 	return getLengthCodeTable()[length];
+}
+/**
+* Gets the cached length codes for DEFLATE matches of 3 to 258 bytes.
+* @returns {number[]} The packed length code table.
+*/
+function getLengthCodeTable() {
+	if (!lengthCodeTable) {
+		lengthCodeTable = [];
+		for (let i = 3; i <= 258; i++) {
+			const codes = generateLengthCodes(i);
+			lengthCodeTable[i] = codes[2] << 24 | codes[1] << 16 | codes[0];
+		}
+	}
+	return lengthCodeTable;
 }
 
 // src/js/zip/lz77-match.js
