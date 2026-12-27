@@ -1,5 +1,5 @@
 import $ from '@fr0st/query';
-import { BaseComponent, Dropdown, generateId } from '@fr0st/ui';
+import { BaseComponent, cancelResult, Dropdown, generateId } from '@fr0st/ui';
 import { csv, excel, print } from './buttons.js';
 import {
     copyRowValue, normalizeColumns, normalizeFilters, normalizeOrder, normalizePageLength,
@@ -7,6 +7,7 @@ import {
 } from './data.js';
 import { buildTable, getDomData, getDomHeadings, getFooterCells, getTextFromHtml } from './dom.js';
 import { getLastOffset, getPageCount, getPageRange } from './pagination.js';
+import { measureColumns } from './responsive.js';
 import { filterIndexes, sortIndexes } from './rows.js';
 
 const document = $.getContext();
@@ -215,7 +216,7 @@ const window = $.getWindow();
 /**
  * @callback TableButtonCallback
  * @this {Table}
- * @returns {void} Nothing.
+ * @returns {void|PromiseLike<void>} Optional completion of the button action.
  */
 
 /**
@@ -350,7 +351,7 @@ export default class Table extends BaseComponent {
             const { headings, rows } = data;
             const table = buildTable(headings, rows, $.css(this.node, 'direction'));
 
-            print(options, table, $.getAttribute(this.node, 'class'));
+            return print(options, table, $.getAttribute(this.node, 'class'));
         },
     };
     // Table classes
@@ -1481,11 +1482,7 @@ export default class Table extends BaseComponent {
 
         this.#pending = null;
 
-        try {
-            pending?.cancel?.();
-        } catch {
-            // Cancellation is best effort; version checks still reject stale results.
-        }
+        cancelResult(pending);
 
         return version;
     }
@@ -1701,7 +1698,7 @@ export default class Table extends BaseComponent {
             if (!active()) {
                 // The callback may invalidate itself before returning a rejecting promise.
                 Promise.resolve(pending).catch(() => {});
-                pending?.cancel?.();
+                cancelResult(pending);
 
                 return;
             }
@@ -2249,18 +2246,24 @@ export default class Table extends BaseComponent {
                 },
             });
 
-            $.addEvent(btn, 'click.ui.table', (event) => {
+            $.addEvent(btn, 'click.ui.table', async (event) => {
                 event.preventDefault();
 
-                if (button.callback) {
-                    button.callback.call(this);
-                } else if (Object.hasOwn(this.constructor.buttons, button.type)) {
-                    if (button.type === 'columns') {
-                        // The registered handler owns clicks; Dropdown handles the other keyboard controls.
-                        event.stopPropagation();
-                    }
+                try {
+                    if (button.callback) {
+                        await button.callback.call(this);
+                    } else if (Object.hasOwn(this.constructor.buttons, button.type)) {
+                        if (button.type === 'columns') {
+                            // The registered handler owns clicks; Dropdown handles the other keyboard controls.
+                            event.stopPropagation();
+                        }
 
-                    this.constructor.buttons[button.type].call(this, button, btn);
+                        await this.constructor.buttons[button.type].call(this, button, btn);
+                    }
+                } catch (error) {
+                    if (this.node) {
+                        $.triggerEvent(this.node, 'buttonerror.ui.table', { detail: { error, button: btn } });
+                    }
                 }
             });
 
@@ -3559,48 +3562,24 @@ export default class Table extends BaseComponent {
         const focusedEntry = this.#responsiveRows.find((entry) => $.isSame(entry.button, focused) ||
             (entry.detail && $.hasDescendent(entry.detail, focused)));
 
-        const visible = this.#getVisibleColumns();
-        const candidates = visible.filter((index) => this.#columns[index].responsivePriority !== null)
-            .sort((a, b) => this.#columns[b].responsivePriority - this.#columns[a].responsivePriority || b - a);
-
-        const releases = [];
-
-        try {
-            for (const [property, value] of [['width', 'max-content'], ['max-width', 'none'], ['table-layout', 'auto']]) {
-                releases.push($.setStyleLock(this.node, property, value, { important: true }));
-            }
-
-            // Measure the existing cells synchronously; details must not influence column widths.
-            for (const entry of this.#responsiveRows) {
-                if (entry.detail) {
-                    $.setProperty(entry.detail, 'hidden', true);
+        measureColumns(this.node, width, {
+            columns: this.#columns,
+            visible: this.#getVisibleColumns(),
+            rows: this.#responsiveRows,
+            active,
+            apply: (collapsed) => {
+                this.#collapsedColumns = collapsed;
+                if (collapsed.size) {
+                    for (const entry of this.#responsiveRows) {
+                        this.#renderResponsiveControl(entry);
+                    }
                 }
-            }
-
-            this.#collapsedColumns = new Set();
-            this.#syncResponsiveColumns();
-
-            for (const index of candidates) {
-                if (!active()) {
-                    return;
-                }
-
-                if (visible.length - this.#collapsedColumns.size <= 1 || $.rect(this.node).width <= width + 1) {
-                    break;
-                }
-
-                this.#collapsedColumns.add(index);
-
-                for (const entry of this.#responsiveRows) {
-                    this.#renderResponsiveControl(entry);
-                }
-
                 this.#syncResponsiveColumns();
-            }
-        } finally {
-            for (const release of releases) {
-                release();
-            }
+            },
+        });
+
+        if (!active()) {
+            return;
         }
 
         const changed = previous.size !== this.#collapsedColumns.size ||

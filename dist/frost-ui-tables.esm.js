@@ -1,4 +1,4 @@
-import { BaseComponent, Dropdown, generateId, initComponent } from "@fr0st/ui";
+import { BaseComponent, Dropdown, cancelResult, generateId, initComponent } from "@fr0st/ui";
 import $ from "@fr0st/query";
 
 // src/js/dom.js
@@ -1996,6 +1996,41 @@ function getPageRange(page, total) {
 	};
 }
 
+// src/js/responsive.js
+/** @import { TableColumn } from './table.js'; */
+/**
+* Measures the existing cells and collapses lower-priority columns until the table fits.
+* @param {HTMLTableElement} table The rendered table.
+* @param {number} width The available container width.
+* @param {object} options The current render pass.
+* @param {TableColumn[]} options.columns The column definitions.
+* @param {number[]} options.visible The visible data column indexes.
+* @param {Array<{detail?: HTMLElement|null}>} options.rows The rendered rows.
+* @param {() => boolean} options.active Whether this draw is still current.
+* @param {(collapsed: Set<number>) => void} options.apply Applies each measurement step.
+*/
+function measureColumns(table, width, { columns, visible, rows, active, apply }) {
+	const candidates = visible.filter((index) => columns[index].responsivePriority !== null).sort((a, b) => columns[b].responsivePriority - columns[a].responsivePriority || b - a);
+	const releases = [];
+	const collapsed = /* @__PURE__ */ new Set();
+	try {
+		for (const [property, value] of [
+			["width", "max-content"],
+			["max-width", "none"],
+			["table-layout", "auto"]
+		]) releases.push($.setStyleLock(table, property, value, { important: true }));
+		for (const entry of rows) if (entry.detail) $.setProperty(entry.detail, "hidden", true);
+		apply(collapsed);
+		for (const index of candidates) {
+			if (!active() || visible.length - collapsed.size <= 1 || $.rect(table).width <= width + 1) break;
+			collapsed.add(index);
+			apply(collapsed);
+		}
+	} finally {
+		for (const release of releases) release();
+	}
+}
+
 // src/js/rows.js
 /** @import { TableColumn, TableFilter, TableOrder } from './table.js'; */
 /**
@@ -2285,7 +2320,7 @@ var window = $.getWindow();
 /**
 * @callback TableButtonCallback
 * @this {Table}
-* @returns {void} Nothing.
+* @returns {void|PromiseLike<void>} Optional completion of the button action.
 */
 /**
 * @callback TableCreatedRowCallback
@@ -2399,7 +2434,7 @@ var Table = class extends BaseComponent {
 			if (!data) return;
 			const { headings, rows } = data;
 			const table = buildTable(headings, rows, $.css(this.node, "direction"));
-			print(options, table, $.getAttribute(this.node, "class"));
+			return print(options, table, $.getAttribute(this.node, "class"));
 		}
 	};
 	static classes = {
@@ -3198,9 +3233,7 @@ var Table = class extends BaseComponent {
 		this.#loadResults?.cancel();
 		const pending = this.#pending;
 		this.#pending = null;
-		try {
-			pending?.cancel?.();
-		} catch {}
+		cancelResult(pending);
 		return version;
 	}
 	/**
@@ -3328,7 +3361,7 @@ var Table = class extends BaseComponent {
 			const pending = this.options.getResults.call(this, request);
 			if (!active()) {
 				Promise.resolve(pending).catch(() => {});
-				pending?.cancel?.();
+				cancelResult(pending);
 				return;
 			}
 			this.#pending = pending;
@@ -3660,12 +3693,19 @@ var Table = class extends BaseComponent {
 					"aria-controls": $.getAttribute(this.node, "id")
 				}
 			});
-			$.addEvent(btn, "click.ui.table", (event) => {
+			$.addEvent(btn, "click.ui.table", async (event) => {
 				event.preventDefault();
-				if (button.callback) button.callback.call(this);
-				else if (Object.hasOwn(this.constructor.buttons, button.type)) {
-					if (button.type === "columns") event.stopPropagation();
-					this.constructor.buttons[button.type].call(this, button, btn);
+				try {
+					if (button.callback) await button.callback.call(this);
+					else if (Object.hasOwn(this.constructor.buttons, button.type)) {
+						if (button.type === "columns") event.stopPropagation();
+						await this.constructor.buttons[button.type].call(this, button, btn);
+					}
+				} catch (error) {
+					if (this.node) $.triggerEvent(this.node, "buttonerror.ui.table", { detail: {
+						error,
+						button: btn
+					} });
 				}
 			});
 			if (button.type === "columns" && !button.callback) this.#renderColumnPicker(btnGroup, btn, button);
@@ -4480,28 +4520,18 @@ var Table = class extends BaseComponent {
 		const previous = this.#collapsedColumns;
 		const focused = document.activeElement;
 		const focusedEntry = this.#responsiveRows.find((entry) => $.isSame(entry.button, focused) || entry.detail && $.hasDescendent(entry.detail, focused));
-		const visible = this.#getVisibleColumns();
-		const candidates = visible.filter((index) => this.#columns[index].responsivePriority !== null).sort((a, b) => this.#columns[b].responsivePriority - this.#columns[a].responsivePriority || b - a);
-		const releases = [];
-		try {
-			for (const [property, value] of [
-				["width", "max-content"],
-				["max-width", "none"],
-				["table-layout", "auto"]
-			]) releases.push($.setStyleLock(this.node, property, value, { important: true }));
-			for (const entry of this.#responsiveRows) if (entry.detail) $.setProperty(entry.detail, "hidden", true);
-			this.#collapsedColumns = /* @__PURE__ */ new Set();
-			this.#syncResponsiveColumns();
-			for (const index of candidates) {
-				if (!active()) return;
-				if (visible.length - this.#collapsedColumns.size <= 1 || $.rect(this.node).width <= width + 1) break;
-				this.#collapsedColumns.add(index);
-				for (const entry of this.#responsiveRows) this.#renderResponsiveControl(entry);
+		measureColumns(this.node, width, {
+			columns: this.#columns,
+			visible: this.#getVisibleColumns(),
+			rows: this.#responsiveRows,
+			active,
+			apply: (collapsed) => {
+				this.#collapsedColumns = collapsed;
+				if (collapsed.size) for (const entry of this.#responsiveRows) this.#renderResponsiveControl(entry);
 				this.#syncResponsiveColumns();
 			}
-		} finally {
-			for (const release of releases) release();
-		}
+		});
+		if (!active()) return;
 		const changed = previous.size !== this.#collapsedColumns.size || [...previous].some((index) => !this.#collapsedColumns.has(index));
 		if (!this.#collapsedColumns.size) this.#expandedRows.clear();
 		for (const entry of this.#responsiveRows) {

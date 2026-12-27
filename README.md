@@ -773,6 +773,7 @@ Events originate on the original table:
 | `processed.ui.table` | Loading hidden; also emitted for request errors. |
 | `preDraw.ui.table` | Before `preDrawCallback` and DOM rendering. |
 | `draw.ui.table` | After row rendering and all draw/footer callbacks. |
+| `buttonerror.ui.table` | A built-in or custom button action threw or rejected. `event.detail.error` contains the error and `event.detail.button` is the button element. |
 | `error.ui.table` | Current remote request failed; `event.detail.error` is the error. |
 
 ```js

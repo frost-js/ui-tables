@@ -9,6 +9,27 @@ test.describe('Table buttons', () => {
     });
 
     test.describe('buttons option', () => {
+        for (const label of ['Excel', 'Custom']) {
+            test(`reports ${label} failures without unhandled rejections`, async ({ page }) => {
+                await page.evaluate(() => {
+                    const fail = () => {
+                        throw new Error('Action failed');
+                    };
+                    URL.createObjectURL = fail;
+                    const table = $.findOne('#table');
+                    $.addEvent(table, 'buttonerror.ui.table', ({ detail }) => {
+                        table.dataset.failure = `${detail.button.textContent}: ${detail.error.message}`;
+                    });
+                    UI.Table.init(table, {
+                        data: [['Alice', 10]],
+                        buttons: [{ type: 'excel' }, { text: 'Custom', callback: fail }],
+                    });
+                });
+                await page.getByRole('button', { name: label }).click();
+                await expect(page.locator('#table')).toHaveAttribute('data-failure', `${label}: Action failed`);
+            });
+        }
+
         test('invokes custom buttons with the public component as receiver', async ({ page }) => {
             await page.evaluate(() => UI.Table.init($.findOne('#table'), {
                 data: [['Alice', 10], ['Bob', 20], ['Charlie', 30]],
