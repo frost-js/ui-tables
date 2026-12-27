@@ -1211,8 +1211,7 @@ var Zip = class {
 	#offset = 0;
 	#type;
 	/**
-	* Creates a Zip.
-	* @param {string} [type=octet/stream] The file type.
+	* @param {string} [type=octet/stream] The MIME type of the generated Blob.
 	*/
 	constructor(type = "octet/stream") {
 		this.#type = type;
@@ -1994,6 +1993,98 @@ function getPageRange(page, total) {
 		startPage,
 		endPage: Math.min(total, startPage + 4)
 	};
+}
+
+// src/js/page-controls.js
+/**
+* Updates page links in place so keyboard focus survives a page change.
+* @param {HTMLElement} pagination The page navigation container.
+* @param {number} page The active page.
+* @param {number} total The page count.
+* @param {object} settings The table presentation settings.
+* @param {Record<string, string>} settings.classes The table classes.
+* @param {string} settings.controls The table ID.
+* @param {Record<string, string>} settings.icons The navigation icons.
+* @param {object} settings.lang The translated labels.
+*/
+function renderPageControls(pagination, page, total, { classes, controls, icons, lang }) {
+	const createItem = (target, text, icon) => {
+		const label = text ? `${text} ${lang.page}` : `${lang.page} ${target}`;
+		const container = $.create("div", { class: classes.pageItem });
+		const link = $.create("button", {
+			html: icon || text || target,
+			class: classes.pageLink,
+			attributes: {
+				"type": "button",
+				"title": label,
+				"aria-label": label,
+				"aria-controls": controls
+			},
+			dataset: { uiPage: target }
+		});
+		$.append(container, link);
+		return container;
+	};
+	const setDisabled = (container, disabled) => {
+		const link = $.findOne(":scope > [data-ui-page]", container);
+		$.setProperty(link, { disabled });
+		if (disabled) {
+			$.addClass(container, classes.pageDisabled);
+			$.setAttribute(link, {
+				"aria-disabled": true,
+				"tabindex": -1
+			});
+		} else {
+			$.removeClass(container, classes.pageDisabled);
+			$.removeAttribute(link, "aria-disabled");
+			$.removeAttribute(link, "tabindex");
+		}
+	};
+	const children = $.children(pagination);
+	if (!children.length) for (const action of [
+		"first",
+		"previous",
+		"next",
+		"last"
+	]) {
+		const item = createItem(action === "previous" ? "prev" : action, lang.paginate[action], icons[action]);
+		$.append(pagination, item);
+		children.push(item);
+	}
+	const firstPage = children.shift();
+	const prevPage = children.shift();
+	const lastPage = children.pop();
+	const nextPage = children.pop();
+	setDisabled(firstPage, page === 1);
+	setDisabled(prevPage, page === 1);
+	setDisabled(nextPage, page === total);
+	setDisabled(lastPage, page === total);
+	const { startPage, endPage } = getPageRange(page, total);
+	const pageLinks = {};
+	for (const child of children) {
+		const link = $.findOne(":scope > [data-ui-page]", child);
+		const number = $.getDataset(link, "uiPage");
+		if (number < startPage || number > endPage) $.detach(child);
+		else pageLinks[number] = child;
+	}
+	let lastLink = prevPage;
+	for (let current = startPage; current <= endPage; current++) {
+		let pageItem;
+		if (current in pageLinks) pageItem = pageLinks[current];
+		else {
+			pageItem = createItem(current);
+			$.insertAfter(pageItem, lastLink);
+		}
+		const pageButton = $.findOne("button", pageItem);
+		if (current === page) {
+			$.setAttribute(pageButton, { "aria-current": "page" });
+			$.addClass(pageItem, classes.pageActive);
+		} else {
+			$.removeAttribute(pageButton, "aria-current");
+			$.removeClass(pageItem, classes.pageActive);
+		}
+		lastLink = pageItem;
+	}
 }
 
 // src/js/responsive.js
@@ -3514,14 +3605,15 @@ var Table = class extends BaseComponent {
 		const drawVersion = ++this.#drawVersion;
 		if (this.options.getResults) {
 			const requestVersion = this.#cancelRequest();
-			if (!this.node || requestVersion !== this.#requestVersion) return;
+			const active = () => this.node && requestVersion === this.#requestVersion;
+			if (!active()) return;
 			this.#syncSelection();
 			this.#notifySelectionChange();
-			if (!this.node || requestVersion !== this.#requestVersion) return;
+			if (!active()) return;
 			this.#notifyStateChange();
-			if (!this.node || requestVersion !== this.#requestVersion) return;
+			if (!active()) return;
 			this.loading();
-			if (this.node && requestVersion === this.#requestVersion) this.#loadResults(requestVersion);
+			if (active()) this.#loadResults(requestVersion);
 			return;
 		}
 		this.loading();
@@ -3936,114 +4028,6 @@ var Table = class extends BaseComponent {
 		$.append(container, lengthContainer);
 	}
 	/**
-	* Renders a pagination item.
-	* @param {object} options Options for rendering the pagination item.
-	* @returns {HTMLElement} The pagination item.
-	*/
-	#renderPageItem(options) {
-		const label = options.text ? `${options.text} ${this.options.lang.page}` : `${this.options.lang.page} ${options.page}`;
-		const container = $.create("div", { class: this.constructor.classes.pageItem });
-		const link = $.create("button", {
-			html: options.icon || options.text || options.page,
-			class: this.constructor.classes.pageLink,
-			attributes: {
-				"type": "button",
-				"title": label,
-				"aria-label": label,
-				"aria-controls": $.getAttribute(this.node, "id")
-			},
-			dataset: { uiPage: options.page }
-		});
-		$.append(container, link);
-		return container;
-	}
-	/**
-	* Renders the pagination.
-	*/
-	#renderPagination() {
-		const setDisabled = (container, disabled) => {
-			const link = $.findOne(":scope > [data-ui-page]", container);
-			$.setProperty(link, { disabled });
-			if (disabled) {
-				$.addClass(container, this.constructor.classes.pageDisabled);
-				$.setAttribute(link, {
-					"aria-disabled": true,
-					"tabindex": -1
-				});
-			} else {
-				$.removeClass(container, this.constructor.classes.pageDisabled);
-				$.removeAttribute(link, "aria-disabled");
-				$.removeAttribute(link, "tabindex");
-			}
-		};
-		const children = $.children(this.#pagination);
-		let firstPage;
-		let prevPage;
-		let nextPage;
-		let lastPage;
-		if (children.length) {
-			firstPage = children.shift();
-			prevPage = children.shift();
-			lastPage = children.pop();
-			nextPage = children.pop();
-		} else {
-			firstPage = this.#renderPageItem({
-				text: this.options.lang.paginate.first,
-				icon: this.options.icons.first,
-				page: "first"
-			});
-			$.append(this.#pagination, firstPage);
-			prevPage = this.#renderPageItem({
-				text: this.options.lang.paginate.previous,
-				icon: this.options.icons.previous,
-				page: "prev"
-			});
-			$.append(this.#pagination, prevPage);
-			nextPage = this.#renderPageItem({
-				text: this.options.lang.paginate.next,
-				icon: this.options.icons.next,
-				page: "next"
-			});
-			$.append(this.#pagination, nextPage);
-			lastPage = this.#renderPageItem({
-				text: this.options.lang.paginate.last,
-				icon: this.options.icons.last,
-				page: "last"
-			});
-			$.append(this.#pagination, lastPage);
-		}
-		setDisabled(firstPage, this.#page === 1);
-		setDisabled(prevPage, this.#page === 1);
-		setDisabled(nextPage, this.#page === this.#totalPages);
-		setDisabled(lastPage, this.#page === this.#totalPages);
-		const { startPage, endPage } = getPageRange(this.#page, this.#totalPages);
-		const pageLinks = {};
-		for (const child of children) {
-			const link = $.findOne(":scope > [data-ui-page]", child);
-			const page = $.getDataset(link, "uiPage");
-			if (page < startPage || page > endPage) $.detach(child);
-			else pageLinks[page] = child;
-		}
-		let lastLink = prevPage;
-		for (let current = startPage; current <= endPage; current++) {
-			let pageItem;
-			if (current in pageLinks) pageItem = pageLinks[current];
-			else {
-				pageItem = this.#renderPageItem({ page: current });
-				$.insertAfter(pageItem, lastLink);
-			}
-			const pageButton = $.findOne("button", pageItem);
-			if (current === this.#page) {
-				$.setAttribute(pageButton, { "aria-current": "page" });
-				$.addClass(pageItem, this.constructor.classes.pageActive);
-			} else {
-				$.removeAttribute(pageButton, "aria-current");
-				$.removeClass(pageItem, this.constructor.classes.pageActive);
-			}
-			lastLink = pageItem;
-		}
-	}
-	/**
 	* Renders the pagination container in a container.
 	* @param {HTMLElement} container The container to render in.
 	*/
@@ -4180,7 +4164,12 @@ var Table = class extends BaseComponent {
 		const end = this.#offset + this.#rowIndexes.length;
 		this.options.headerCallback?.call(this, this.#theadRow, this.#data, this.#offset, end, [...this.#rowIndexes]);
 		if (!active()) return;
-		if (this.#pagination) this.#renderPagination();
+		if (this.#pagination) renderPageControls(this.#pagination, this.#page, this.#totalPages, {
+			classes: this.constructor.classes,
+			controls: $.getAttribute(this.node, "id"),
+			icons: this.options.icons,
+			lang: this.options.lang
+		});
 		if (this.#infoContainer) this.#renderInfo();
 		if (!active()) return;
 		if (!this.#rowIndexes.length) {

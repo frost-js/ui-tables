@@ -16,8 +16,7 @@ export default class Zip {
     #type;
 
     /**
-     * Creates a Zip.
-     * @param {string} [type=octet/stream] The file type.
+     * @param {string} [type=octet/stream] The MIME type of the generated Blob.
      */
     constructor(type = 'octet/stream') {
         this.#type = type;
