@@ -2,8 +2,15 @@ import $ from '@fr0st/query';
 import { BaseComponent, cancelResult, Dropdown, generateId } from '@fr0st/ui';
 import { csv, excel, print } from './buttons.js';
 import {
-    copyRowValue, normalizeColumns, normalizeFilters, normalizeOrder, normalizePageLength,
-    normalizeState, validateColumnIndex, validateRowId, validateRows,
+    copyRowValue,
+    normalizeColumns,
+    normalizeFilters,
+    normalizeOrder,
+    normalizePageLength,
+    normalizeState,
+    validateColumnIndex,
+    validateRowId,
+    validateRows,
 } from './data.js';
 import { buildTable, getDomData, getDomHeadings, getFooterCells, getTextFromHtml } from './dom.js';
 import { renderPageControls } from './page-controls.js';

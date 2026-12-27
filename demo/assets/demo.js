@@ -112,7 +112,11 @@ $.ready(() => {
     });
 
     const detailRows = rows.map(([name, team, score], index) => [
-        name, team, score, `member${index + 1}@example.com`, 'Available for project reviews',
+        name,
+        team,
+        score,
+        `member${index + 1}@example.com`,
+        'Available for project reviews',
     ]);
     const renderDetails = (row, { columns }) => {
         const items = columns.map(({ title, html }) => {
@@ -217,7 +221,9 @@ $.ready(() => {
     let requestId = 0;
     let failNext = false;
     const remoteRows = Array.from({ length: 35 }, (_, index) => [
-        `${names[index % names.length]} ${index + 1}`, teams[index % teams.length], 65 + index,
+        `${names[index % names.length]} ${index + 1}`,
+        teams[index % teams.length],
+        65 + index,
     ]);
     const logRequest = (message) => {
         const item = $.create('li');
@@ -326,8 +332,19 @@ $.ready(() => {
         setValue: [0, 2, 99],
     };
     const eventNames = [
-        'init', 'length', 'order', 'page', 'search', 'filter', 'selectionchange', 'statechange',
-        'processing', 'processed', 'preDraw', 'draw', 'error',
+        'init',
+        'length',
+        'order',
+        'page',
+        'search',
+        'filter',
+        'selectionchange',
+        'statechange',
+        'processing',
+        'processed',
+        'preDraw',
+        'draw',
+        'error',
     ];
 
     $.addEvent('#method-table', eventNames.map((name) => `${name}.ui.table`).join(' '), (event) => {
