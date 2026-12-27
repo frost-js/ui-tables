@@ -1,6 +1,8 @@
 import CRC32 from './crc32.js';
-import { byteLength, encode, encodeUint16, encodeUint32 } from './helpers.js';
+import { encode, encodeUint16, encodeUint32 } from './helpers.js';
 import RawDeflate from './raw-deflate.js';
+
+const compressionThreshold = 256;
 
 /**
  * Builds ZIP archives from UTF-8 files.
@@ -27,25 +29,76 @@ export default class Zip {
      * @param {string} data The data.
      */
     addFile(filename, data) {
-        const versionNeeded = 20;
+        const bytes = encode(data);
+        this.#writeFile(filename, bytes, bytes.byteLength >= compressionThreshold ? RawDeflate.compress(bytes) : null);
+    }
 
-        const filenameLength = byteLength(filename);
+    /**
+     * Adds one entry using the browser's raw DEFLATE stream when available.
+     * @param {string} filename The filename.
+     * @param {string} data The data.
+     * @returns {Promise<void>} Resolves after the entry has been written.
+     */
+    async addFileAsync(filename, data) {
+        const bytes = encode(data);
+        let compressed = null;
 
-        data = encode(data);
+        if (bytes.byteLength >= compressionThreshold) {
+            if (typeof CompressionStream === 'function') {
+                try {
+                    // ZIP carries its own headers and CRC, so the zlib wrapper is invalid here.
+                    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+                    compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+                } catch {
+                    // Some browsers expose CompressionStream without supporting raw DEFLATE.
+                }
+            }
 
-        const uncompressedSize = data.byteLength;
-
-        const crc32 = CRC32.calc(data);
-
-        let compressedSize = uncompressedSize;
-        let compressionMethod = 0;
-
-        // Small entries are stored directly; larger entries use DEFLATE compression.
-        if (uncompressedSize >= 256) {
-            data = RawDeflate.compress(data);
-            compressedSize = data.byteLength;
-            compressionMethod = 8;
+            compressed ??= RawDeflate.compress(bytes);
         }
+
+        this.#writeFile(filename, bytes, compressed);
+    }
+
+    /**
+     * Creates the zip file.
+     * @returns {Blob} The zip file.
+     */
+    zip() {
+        const directoryLength = this.#directory.reduce((size, part) => size + part.byteLength, 0);
+
+        return new Blob(
+            [
+                ...this.#files,
+                ...this.#directory,
+                encode('\x50\x4b\x05\x06'), // end of central directory
+                encodeUint16(0), // number of this disk
+                encodeUint16(0), // number of the disk with the start of the central directory
+                encodeUint16(this.#entries), // total entries on this disk
+                encodeUint16(this.#entries), // total entries
+                encodeUint32(directoryLength), // size of central directory
+                encodeUint32(this.#offset), // offset to start of central directory
+                encodeUint16(0), // file comment length
+            ],
+            { type: this.#type },
+        );
+    }
+
+    /**
+     * Writes the entry and its directory record after compression has finished.
+     * @param {string} filename The filename.
+     * @param {Uint8Array} bytes The original UTF-8 bytes.
+     * @param {Uint8Array|null} compressed The raw DEFLATE payload or null for stored data.
+     */
+    #writeFile(filename, bytes, compressed) {
+        const versionNeeded = 20;
+        const name = encode(filename);
+        const filenameLength = name.byteLength;
+        const uncompressedSize = bytes.byteLength;
+        const crc32 = CRC32.calc(bytes);
+        const data = compressed ?? bytes;
+        const compressedSize = data.byteLength;
+        const compressionMethod = compressed ? 8 : 0;
 
         const now = new Date();
 
@@ -73,7 +126,7 @@ export default class Zip {
             encodeUint16(0), // internal file attributes
             encodeUint32(32), // external file attributes
             encodeUint32(this.#offset), // offset of local header
-            encode(filename),
+            name,
         ];
 
         this.#directory.push(...directory);
@@ -90,7 +143,7 @@ export default class Zip {
             encodeUint32(uncompressedSize),
             encodeUint16(filenameLength),
             encodeUint16(0), // extra field length
-            encode(filename),
+            name,
             data,
         ];
 
@@ -98,29 +151,5 @@ export default class Zip {
 
         this.#offset += file.reduce((size, part) => size + part.byteLength, 0);
         this.#entries++;
-    }
-
-    /**
-     * Creates the zip file.
-     * @returns {Blob} The zip file.
-     */
-    zip() {
-        const directoryLength = this.#directory.reduce((size, part) => size + part.byteLength, 0);
-
-        return new Blob(
-            [
-                ...this.#files,
-                ...this.#directory,
-                encode('\x50\x4b\x05\x06'), // end of central directory
-                encodeUint16(0), // number of this disk
-                encodeUint16(0), // number of the disk with the start of the central directory
-                encodeUint16(this.#entries), // total entries on this disk
-                encodeUint16(this.#entries), // total entries
-                encodeUint32(directoryLength), // size of central directory
-                encodeUint32(this.#offset), // offset to start of central directory
-                encodeUint16(0), // file comment length
-            ],
-            { type: this.#type },
-        );
     }
 }

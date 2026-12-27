@@ -137,14 +137,6 @@ var encoder = new TextEncoder();
 var bitReverseTable = null;
 var crc32Table = null;
 /**
-* Gets the UTF-8 byte length of a string.
-* @param {string} string The string.
-* @returns {number} The byte length.
-*/
-function byteLength(string) {
-	return encode(string).length;
-}
-/**
 * Encodes a string as UTF-8 bytes.
 * @param {string} string The string.
 * @returns {Uint8Array} The encoded string.
@@ -1207,6 +1199,7 @@ var RawDeflate = class {
 };
 
 // src/js/zip/zip.js
+var compressionThreshold = 256;
 /**
 * Builds ZIP archives from UTF-8 files.
 * Adapted from https://github.com/shuchkin/simplexlsxgen/blob/master/src/SimpleXLSXGen.php
@@ -1230,18 +1223,61 @@ var Zip = class {
 	* @param {string} data The data.
 	*/
 	addFile(filename, data) {
-		const versionNeeded = 20;
-		const filenameLength = byteLength(filename);
-		data = encode(data);
-		const uncompressedSize = data.byteLength;
-		const crc32 = CRC32.calc(data);
-		let compressedSize = uncompressedSize;
-		let compressionMethod = 0;
-		if (uncompressedSize >= 256) {
-			data = RawDeflate.compress(data);
-			compressedSize = data.byteLength;
-			compressionMethod = 8;
+		const bytes = encode(data);
+		this.#writeFile(filename, bytes, bytes.byteLength >= compressionThreshold ? RawDeflate.compress(bytes) : null);
+	}
+	/**
+	* Adds one entry using the browser's raw DEFLATE stream when available.
+	* @param {string} filename The filename.
+	* @param {string} data The data.
+	* @returns {Promise<void>} Resolves after the entry has been written.
+	*/
+	async addFileAsync(filename, data) {
+		const bytes = encode(data);
+		let compressed = null;
+		if (bytes.byteLength >= compressionThreshold) {
+			if (typeof CompressionStream === "function") try {
+				const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+				compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+			} catch {}
+			compressed ??= RawDeflate.compress(bytes);
 		}
+		this.#writeFile(filename, bytes, compressed);
+	}
+	/**
+	* Creates the zip file.
+	* @returns {Blob} The zip file.
+	*/
+	zip() {
+		const directoryLength = this.#directory.reduce((size, part) => size + part.byteLength, 0);
+		return new Blob([
+			...this.#files,
+			...this.#directory,
+			encode("PK"),
+			encodeUint16(0),
+			encodeUint16(0),
+			encodeUint16(this.#entries),
+			encodeUint16(this.#entries),
+			encodeUint32(directoryLength),
+			encodeUint32(this.#offset),
+			encodeUint16(0)
+		], { type: this.#type });
+	}
+	/**
+	* Writes the entry and its directory record after compression has finished.
+	* @param {string} filename The filename.
+	* @param {Uint8Array} bytes The original UTF-8 bytes.
+	* @param {Uint8Array|null} compressed The raw DEFLATE payload or null for stored data.
+	*/
+	#writeFile(filename, bytes, compressed) {
+		const versionNeeded = 20;
+		const name = encode(filename);
+		const filenameLength = name.byteLength;
+		const uncompressedSize = bytes.byteLength;
+		const crc32 = CRC32.calc(bytes);
+		const data = compressed ?? bytes;
+		const compressedSize = data.byteLength;
+		const compressionMethod = compressed ? 8 : 0;
 		const now = /* @__PURE__ */ new Date();
 		const year = Math.min(2107, Math.max(1980, now.getFullYear()));
 		const modifiedTime = now.getHours() << 11 | now.getMinutes() << 5 | Math.floor(now.getSeconds() / 2);
@@ -1264,7 +1300,7 @@ var Zip = class {
 			encodeUint16(0),
 			encodeUint32(32),
 			encodeUint32(this.#offset),
-			encode(filename)
+			name
 		];
 		this.#directory.push(...directory);
 		const file = [
@@ -1279,31 +1315,12 @@ var Zip = class {
 			encodeUint32(uncompressedSize),
 			encodeUint16(filenameLength),
 			encodeUint16(0),
-			encode(filename),
+			name,
 			data
 		];
 		this.#files.push(...file);
 		this.#offset += file.reduce((size, part) => size + part.byteLength, 0);
 		this.#entries++;
-	}
-	/**
-	* Creates the zip file.
-	* @returns {Blob} The zip file.
-	*/
-	zip() {
-		const directoryLength = this.#directory.reduce((size, part) => size + part.byteLength, 0);
-		return new Blob([
-			...this.#files,
-			...this.#directory,
-			encode("PK"),
-			encodeUint16(0),
-			encodeUint16(0),
-			encodeUint16(this.#entries),
-			encodeUint16(this.#entries),
-			encodeUint32(directoryLength),
-			encodeUint32(this.#offset),
-			encodeUint16(0)
-		], { type: this.#type });
 	}
 };
 
@@ -1404,6 +1421,7 @@ var templates = {
 };
 
 // src/js/workbook/workbook.js
+var workbookType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 var cellStyles = {
 	percent: 2,
 	decimalPercent: 3,
@@ -1447,48 +1465,17 @@ var Workbook = class {
 	* @returns {Blob} The xlsx file.
 	*/
 	create() {
-		if (!this.#sheets.length) this.addSheet({ rows: [] });
-		this.#stringIndexes = /* @__PURE__ */ new Map();
-		this.#strings = [];
-		this.#stringCount = 0;
-		const worksheetTemplate = templates["xl/worksheets/sheet1.xml"];
-		const worksheets = this.#sheets.map((sheet) => this.#sheetToXml(sheet, worksheetTemplate));
-		const zip = new Zip("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-		for (const [filename, source] of Object.entries(templates)) {
-			let template = source;
-			switch (filename) {
-				case "[Content_Types].xml": {
-					const override = this.#sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
-					template = template.replace("{sheets}", override);
-					break;
-				}
-				case "xl/_rels/workbook.xml.rels": {
-					let relationships = this.#sheets.map((_, index) => `<Relationship Id="rId${index + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>\n`).join("");
-					relationships += `<Relationship Id="rId${this.#sheets.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`;
-					template = template.replace("{sheets}", relationships);
-					break;
-				}
-				case "xl/workbook.xml": {
-					const sheets = this.#sheets.map((sheet, index) => `<sheet name="${escape(sheet.name)}" sheetId="${index + 1}" state="visible" r:id="rId${index + 2}"/>`).join("");
-					template = template.replace("{sheets}", () => sheets);
-					break;
-				}
-				case "docProps/core.xml": {
-					const date = (/* @__PURE__ */ new Date()).toISOString().substring(0, 19) + "Z";
-					template = template.replaceAll("{date}", date);
-					break;
-				}
-				case "xl/sharedStrings.xml": {
-					const strings = this.#strings.map((string) => `<si><t xml:space="preserve">${string}</t></si>`).join("\r\n");
-					template = template.replace("{cnt}", String(this.#stringCount)).replace("{unique}", String(this.#strings.length)).replace("{strings}", () => strings);
-					break;
-				}
-				case "xl/worksheets/sheet1.xml":
-					for (const [index, xml] of worksheets.entries()) zip.addFile(`xl/worksheets/sheet${index + 1}.xml`, xml);
-					continue;
-			}
-			zip.addFile(filename, template);
-		}
+		const zip = new Zip(workbookType);
+		for (const [filename, data] of this.#files()) zip.addFile(filename, data);
+		return zip.zip();
+	}
+	/**
+	* Creates an xlsx file with native compression where available.
+	* @returns {Promise<Blob>} The xlsx file.
+	*/
+	async createAsync() {
+		const zip = new Zip(workbookType);
+		for (const [filename, data] of this.#files()) await zip.addFileAsync(filename, data);
 		return zip.zip();
 	}
 	/**
@@ -1548,6 +1535,55 @@ var Workbook = class {
 		if (style !== null) attributes += ` s="${style}"`;
 		const cellValue = type === "inlineStr" ? `<is><t xml:space="preserve">${content}</t></is>` : `<v>${content}</v>`;
 		return `<c ${attributes}>${cellValue}</c>`;
+	}
+	/**
+	* Snapshots all workbook parts before asynchronous compression starts.
+	* @returns {Array<[string, string]>} Filename and XML pairs in archive order.
+	*/
+	#files() {
+		if (!this.#sheets.length) this.addSheet({ rows: [] });
+		this.#stringIndexes = /* @__PURE__ */ new Map();
+		this.#strings = [];
+		this.#stringCount = 0;
+		const worksheetTemplate = templates["xl/worksheets/sheet1.xml"];
+		const worksheets = this.#sheets.map((sheet) => this.#sheetToXml(sheet, worksheetTemplate));
+		const files = [];
+		for (const [filename, source] of Object.entries(templates)) {
+			let template = source;
+			switch (filename) {
+				case "[Content_Types].xml": {
+					const override = this.#sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
+					template = template.replace("{sheets}", override);
+					break;
+				}
+				case "xl/_rels/workbook.xml.rels": {
+					let relationships = this.#sheets.map((_, index) => `<Relationship Id="rId${index + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>\n`).join("");
+					relationships += `<Relationship Id="rId${this.#sheets.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`;
+					template = template.replace("{sheets}", relationships);
+					break;
+				}
+				case "xl/workbook.xml": {
+					const sheets = this.#sheets.map((sheet, index) => `<sheet name="${escape(sheet.name)}" sheetId="${index + 1}" state="visible" r:id="rId${index + 2}"/>`).join("");
+					template = template.replace("{sheets}", () => sheets);
+					break;
+				}
+				case "docProps/core.xml": {
+					const date = (/* @__PURE__ */ new Date()).toISOString().substring(0, 19) + "Z";
+					template = template.replaceAll("{date}", date);
+					break;
+				}
+				case "xl/sharedStrings.xml": {
+					const strings = this.#strings.map((string) => `<si><t xml:space="preserve">${string}</t></si>`).join("\r\n");
+					template = template.replace("{cnt}", String(this.#stringCount)).replace("{unique}", String(this.#strings.length)).replace("{strings}", () => strings);
+					break;
+				}
+				case "xl/worksheets/sheet1.xml":
+					for (const [index, xml] of worksheets.entries()) files.push([`xl/worksheets/sheet${index + 1}.xml`, xml]);
+					continue;
+			}
+			files.push([filename, template]);
+		}
+		return files;
 	}
 	/**
 	* Converts a sheet object to an XML string.
@@ -1619,14 +1655,16 @@ function csv(options, { headings, rows }) {
 * @param {object} data The export data.
 * @param {string[]} data.headings The headings.
 * @param {Array<Array<*>>} data.rows The selected rows.
+* @returns {Promise<void>} Resolves when the download has been started.
 */
-function excel(options, { headings, rows }) {
+async function excel(options, { headings, rows }) {
+	const filename = `${options.title || document$1.title}.xlsx`;
 	const workbook = new Workbook();
 	workbook.addSheet({
 		header: headings,
 		rows
 	});
-	saveBlob(workbook.create(), `${options.title || document$1.title}.xlsx`);
+	saveBlob(await workbook.createAsync(), filename);
 }
 /**
 * Opens a text-only print view and waits for its styles and fonts.
@@ -2354,7 +2392,7 @@ var Table = class extends BaseComponent {
 		},
 		excel(options) {
 			const data = this.getExportData(options);
-			if (data) excel(options, data);
+			if (data) return excel(options, data);
 		},
 		print(options) {
 			const data = this.getExportData(options);

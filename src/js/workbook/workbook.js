@@ -2,6 +2,8 @@ import Zip from '../zip/zip.js';
 import { colName, escape, formatDate, formatTime, hasExcelPrecision } from './helpers.js';
 import { templates } from './templates.js';
 
+const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 // These indexes match the cellXfs entries in the workbook's styles template.
 const cellStyles = {
     percent: 2,
@@ -61,96 +63,25 @@ export default class Workbook {
      * @returns {Blob} The xlsx file.
      */
     create() {
-        if (!this.#sheets.length) {
-            this.addSheet({ rows: [] });
+        const zip = new Zip(workbookType);
+
+        for (const [filename, data] of this.#files()) {
+            zip.addFile(filename, data);
         }
 
-        this.#stringIndexes = new Map();
-        this.#strings = [];
-        this.#stringCount = 0;
+        return zip.zip();
+    }
 
-        // Serialize sheets first so all shared strings are available when writing their template.
-        const worksheetTemplate = templates['xl/worksheets/sheet1.xml'];
-        const worksheets = this.#sheets.map((sheet) => this.#sheetToXml(sheet, worksheetTemplate));
+    /**
+     * Creates an xlsx file with native compression where available.
+     * @returns {Promise<Blob>} The xlsx file.
+     */
+    async createAsync() {
+        const zip = new Zip(workbookType);
 
-        const zip = new Zip('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-
-        for (const [filename, source] of Object.entries(templates)) {
-            let template = source;
-
-            switch (filename) {
-                case '[Content_Types].xml': {
-                    const override = this.#sheets.map((_, index) =>
-                        `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ` +
-                        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>',
-                    ).join('');
-
-                    template = template.replace('{sheets}', override);
-
-                    break;
-                }
-
-                case 'xl/_rels/workbook.xml.rels': {
-                    let relationships = this.#sheets.map((_, index) =>
-                        `<Relationship Id="rId${index + 2}" ` +
-                        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" ' +
-                        `Target="worksheets/sheet${index + 1}.xml"/>\n`,
-                    ).join('');
-
-                    relationships += `<Relationship Id="rId${this.#sheets.length + 3}" ` +
-                        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" ' +
-                        'Target="sharedStrings.xml"/></Relationships>';
-
-                    template = template.replace('{sheets}', relationships);
-
-                    break;
-                }
-
-                case 'xl/workbook.xml': {
-                    const sheets = this.#sheets.map((sheet, index) =>
-                        `<sheet name="${escape(sheet.name)}" sheetId="${index + 1}" ` +
-                        `state="visible" r:id="rId${index + 2}"/>`,
-                    ).join('');
-
-                    template = template.replace('{sheets}', () => sheets);
-
-                    break;
-                }
-
-                case 'docProps/core.xml': {
-                    const date = (new Date()).toISOString().substring(0, 19) + 'Z';
-
-                    template = template.replaceAll('{date}', date);
-
-                    break;
-                }
-
-                case 'xl/sharedStrings.xml': {
-                    const strings = this.#strings.map((string) =>
-                        `<si><t xml:space="preserve">${string}</t></si>`,
-                    ).join('\r\n');
-
-                    template = template
-                        .replace('{cnt}', String(this.#stringCount))
-                        .replace('{unique}', String(this.#strings.length))
-                        .replace('{strings}', () => strings);
-
-                    break;
-                }
-
-                case 'xl/worksheets/sheet1.xml': {
-                    for (const [index, xml] of worksheets.entries()) {
-                        zip.addFile(`xl/worksheets/sheet${index + 1}.xml`, xml);
-                    }
-
-                    continue;
-                }
-
-                default:
-                    break;
-            }
-
-            zip.addFile(filename, template);
+        // Finish each entry in order to bound memory and keep directory offsets stable.
+        for (const [filename, data] of this.#files()) {
+            await zip.addFileAsync(filename, data);
         }
 
         return zip.zip();
@@ -248,6 +179,106 @@ export default class Workbook {
             `<v>${content}</v>`;
 
         return `<c ${attributes}>${cellValue}</c>`;
+    }
+
+    /**
+     * Snapshots all workbook parts before asynchronous compression starts.
+     * @returns {Array<[string, string]>} Filename and XML pairs in archive order.
+     */
+    #files() {
+        if (!this.#sheets.length) {
+            this.addSheet({ rows: [] });
+        }
+
+        this.#stringIndexes = new Map();
+        this.#strings = [];
+        this.#stringCount = 0;
+
+        // Serialize sheets first so all shared strings are available when writing their template.
+        const worksheetTemplate = templates['xl/worksheets/sheet1.xml'];
+        const worksheets = this.#sheets.map((sheet) => this.#sheetToXml(sheet, worksheetTemplate));
+
+        const files = [];
+
+        for (const [filename, source] of Object.entries(templates)) {
+            let template = source;
+
+            switch (filename) {
+                case '[Content_Types].xml': {
+                    const override = this.#sheets.map((_, index) =>
+                        `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ` +
+                        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>',
+                    ).join('');
+
+                    template = template.replace('{sheets}', override);
+
+                    break;
+                }
+
+                case 'xl/_rels/workbook.xml.rels': {
+                    let relationships = this.#sheets.map((_, index) =>
+                        `<Relationship Id="rId${index + 2}" ` +
+                        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" ' +
+                        `Target="worksheets/sheet${index + 1}.xml"/>\n`,
+                    ).join('');
+
+                    relationships += `<Relationship Id="rId${this.#sheets.length + 3}" ` +
+                        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" ' +
+                        'Target="sharedStrings.xml"/></Relationships>';
+
+                    template = template.replace('{sheets}', relationships);
+
+                    break;
+                }
+
+                case 'xl/workbook.xml': {
+                    const sheets = this.#sheets.map((sheet, index) =>
+                        `<sheet name="${escape(sheet.name)}" sheetId="${index + 1}" ` +
+                        `state="visible" r:id="rId${index + 2}"/>`,
+                    ).join('');
+
+                    template = template.replace('{sheets}', () => sheets);
+
+                    break;
+                }
+
+                case 'docProps/core.xml': {
+                    const date = (new Date()).toISOString().substring(0, 19) + 'Z';
+
+                    template = template.replaceAll('{date}', date);
+
+                    break;
+                }
+
+                case 'xl/sharedStrings.xml': {
+                    const strings = this.#strings.map((string) =>
+                        `<si><t xml:space="preserve">${string}</t></si>`,
+                    ).join('\r\n');
+
+                    template = template
+                        .replace('{cnt}', String(this.#stringCount))
+                        .replace('{unique}', String(this.#strings.length))
+                        .replace('{strings}', () => strings);
+
+                    break;
+                }
+
+                case 'xl/worksheets/sheet1.xml': {
+                    for (const [index, xml] of worksheets.entries()) {
+                        files.push([`xl/worksheets/sheet${index + 1}.xml`, xml]);
+                    }
+
+                    continue;
+                }
+
+                default:
+                    break;
+            }
+
+            files.push([filename, template]);
+        }
+
+        return files;
     }
 
     /**

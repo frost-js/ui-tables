@@ -3,6 +3,24 @@ import Workbook from '../../src/js/workbook/workbook.js';
 import { readZip } from '../support/exports.js';
 
 test.describe('Workbook', () => {
+    test('snapshots multiple sheets before asynchronous compression', async () => {
+        const workbook = new Workbook();
+        workbook.addSheet({ rows: [['One'], ['東京']] });
+        workbook.addSheet({ rows: [['Two'], ['=1+2']] });
+
+        const pending = workbook.createAsync();
+        workbook.addSheet({ rows: [['Later']] });
+        const blob = await pending;
+        const files = readZip(new Uint8Array(await blob.arrayBuffer()));
+
+        expect(blob.type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        expect(files.has('xl/worksheets/sheet2.xml')).toBe(true);
+        expect(files.has('xl/worksheets/sheet3.xml')).toBe(false);
+        expect(files.get('xl/sharedStrings.xml').text).toContain('東京');
+        expect(files.get('xl/sharedStrings.xml').text).toContain('=1+2');
+        expect(files.get('xl/sharedStrings.xml').text).not.toContain('Later');
+    });
+
     test.describe('numeric cells', () => {
         for (const { name, value, expected, type = null, style = null } of [
             { name: 'zero', value: 0, expected: 0 },

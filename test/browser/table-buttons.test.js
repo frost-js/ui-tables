@@ -208,6 +208,27 @@ test.describe('Table buttons', () => {
     });
 
     test.describe('excel', () => {
+        test('downloads a snapshot without CompressionStream', async ({ page }) => {
+            const pending = page.waitForEvent('download');
+            await page.evaluate(async () => {
+                window.CompressionStream = undefined;
+                const table = UI.Table.init($.findOne('#table'), {
+                    data: [['東京', 42]],
+                });
+                const options = { title: 'Snapshot' };
+                const download = UI.Table.buttons.excel.call(table, options);
+                options.title = 'Changed';
+                table.dispose();
+                await download;
+            });
+
+            const download = await pending;
+            expect(download.suggestedFilename()).toBe('Snapshot.xlsx');
+            const files = readZip(await readDownload(download));
+            expect(files.get('xl/worksheets/sheet1.xml').method).toBe(8);
+            expect((await page.evaluate(readWorksheet, [...files])).rows).toEqual([['東京', '42']]);
+        });
+
         test('exports renderer values instead of display markup', async ({ page }) => {
             await page.evaluate(() => UI.Table.init($.findOne('#table'), {
                 data: [['Alice', { amount: 0 }], ['Bob', { amount: false }]],

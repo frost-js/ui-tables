@@ -49,15 +49,17 @@ export function csv(options, { headings, rows }) {
  * @param {object} data The export data.
  * @param {string[]} data.headings The headings.
  * @param {Array<Array<*>>} data.rows The selected rows.
+ * @returns {Promise<void>} Resolves when the download has been started.
  */
-export function excel(options, { headings, rows }) {
+export async function excel(options, { headings, rows }) {
+    const filename = `${options.title || document.title}.xlsx`;
     const workbook = new Workbook();
 
     workbook.addSheet({
         header: headings,
         rows,
     });
-    saveBlob(workbook.create(), `${options.title || document.title}.xlsx`);
+    saveBlob(await workbook.createAsync(), filename);
 }
 
 /**

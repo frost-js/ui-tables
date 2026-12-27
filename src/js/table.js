@@ -337,7 +337,7 @@ export default class Table extends BaseComponent {
             const data = this.getExportData(options);
 
             if (data) {
-                excel(options, data);
+                return excel(options, data);
             }
         },
         print(options) {
