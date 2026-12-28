@@ -2374,7 +2374,7 @@ export default class Table extends BaseComponent {
 
         // Dropdown handles Escape during document capture; return focus after it starts closing.
         this.listen(document, 'keydown.ui.table', (event) => {
-            if (event.code === 'Escape' && $.hasDescendent(menu, event.target)) {
+            if (event.code === 'Escape' && $.hasDescendant(menu, event.target)) {
                 $.focus(button);
             }
         }, { capture: true });
@@ -3428,7 +3428,7 @@ export default class Table extends BaseComponent {
 
         const focused = document.activeElement;
         const focusedEntry = this.#responsiveRows.find((entry) => $.isSame(entry.button, focused) ||
-            (entry.detail && $.hasDescendent(entry.detail, focused)));
+            (entry.detail && $.hasDescendant(entry.detail, focused)));
 
         measureColumns(this.node, width, {
             columns: this.#columns,

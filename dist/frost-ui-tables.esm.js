@@ -3872,7 +3872,7 @@ var Table = class extends BaseComponent {
 			if (this.node && $.hasClass(menu, "show")) $.focus(inputs.values().next().value);
 		});
 		this.listen(document, "keydown.ui.table", (event) => {
-			if (event.code === "Escape" && $.hasDescendent(menu, event.target)) $.focus(button);
+			if (event.code === "Escape" && $.hasDescendant(menu, event.target)) $.focus(button);
 		}, { capture: true });
 	}
 	/**
@@ -4508,7 +4508,7 @@ var Table = class extends BaseComponent {
 		const active = () => this.node && version === this.#drawVersion;
 		const previous = this.#collapsedColumns;
 		const focused = document.activeElement;
-		const focusedEntry = this.#responsiveRows.find((entry) => $.isSame(entry.button, focused) || entry.detail && $.hasDescendent(entry.detail, focused));
+		const focusedEntry = this.#responsiveRows.find((entry) => $.isSame(entry.button, focused) || entry.detail && $.hasDescendant(entry.detail, focused));
 		measureColumns(this.node, width, {
 			columns: this.#columns,
 			visible: this.#getVisibleColumns(),

@@ -3903,7 +3903,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				if (this.node && _fr0st_query.default.hasClass(menu, "show")) _fr0st_query.default.focus(inputs.values().next().value);
 			});
 			this.listen(document, "keydown.ui.table", (event) => {
-				if (event.code === "Escape" && _fr0st_query.default.hasDescendent(menu, event.target)) _fr0st_query.default.focus(button);
+				if (event.code === "Escape" && _fr0st_query.default.hasDescendant(menu, event.target)) _fr0st_query.default.focus(button);
 			}, { capture: true });
 		}
 		/**
@@ -4539,7 +4539,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			const active = () => this.node && version === this.#drawVersion;
 			const previous = this.#collapsedColumns;
 			const focused = document.activeElement;
-			const focusedEntry = this.#responsiveRows.find((entry) => _fr0st_query.default.isSame(entry.button, focused) || entry.detail && _fr0st_query.default.hasDescendent(entry.detail, focused));
+			const focusedEntry = this.#responsiveRows.find((entry) => _fr0st_query.default.isSame(entry.button, focused) || entry.detail && _fr0st_query.default.hasDescendant(entry.detail, focused));
 			measureColumns(this.node, width, {
 				columns: this.#columns,
 				visible: this.#getVisibleColumns(),
