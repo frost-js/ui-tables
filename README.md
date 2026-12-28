@@ -293,7 +293,7 @@ const all = table.getData({ scope: 'all' });
 
 `addRows()` preserves the current page; an empty batch does nothing. `setData()` resets to page one by default. With `resetPage: false`, it retains the page and clamps it when the new results have fewer pages. Both preserve global search, column filters, the row predicate, ordering, visibility, and page length.
 
-Invalid batches leave rows and the current view intact. Rows must be arrays or plain objects; sparse row collections are rejected. Copies isolate each row container, while nested objects remain shared, matching the existing single-row APIs. Initial `data` supplied through options is first cloned by Frost UI’s shared option handling; getters share nested values with that loaded copy. Validation and copying finish before rows are changed; renderer or predicate errors during the subsequent recalculation do not roll back an accepted dataset.
+Invalid batches leave rows and the current view intact. Rows must be arrays or plain objects; sparse row collections are rejected. Copies isolate each row container, while nested objects remain shared, matching the existing single-row APIs. When you pass initial `data` through options, getters share nested values with the table’s copy of the data. Validation and copying finish before rows are changed; renderer or predicate errors during the subsequent recalculation do not roll back an accepted dataset.
 
 `setData([])` removes all rows while keeping search and filter state. Use `clear()` to clear those settings too. Replacing DOM-ingested rows discards their original cell metadata; replacement rows follow JavaScript data rules. Disposal still restores the original table markup.
 
@@ -610,7 +610,7 @@ const table = Table.init(document.querySelector('#scores'), {
 });
 ```
 
-Custom layout functions receive a destination container and the Table as `this`. They run during initialization, before the first data draw. Use public methods and callbacks instead of private internals.
+Custom layout functions receive a destination container and the Table as `this`. They run during initialization, before the first data draw.
 
 ```js
 Table.init(document.querySelector('#scores'), {
@@ -703,6 +703,7 @@ Data attributes configure options; they do not initialize Tables by themselves. 
 
 | Method | Returns | Description |
 | --- | --- | --- |
+| `Table.getInstance(node)` | `Table \| null` | Look up the existing instance without creating one. |
 | `Table.init(node, options?)` | `Table` | Return the existing instance for an element or create one. |
 | `addRow(row)` | `void` | Append a copied row and refresh local results/counts. |
 | `addRows(rows)` | `void` | Append a copied local batch with one recalculation and draw. |
@@ -804,9 +805,9 @@ $('#scores').table('setValue', 0, 1, 40);
 $('#scores').table('dispose');
 ```
 
-Pass an options object to initialize every matched element, or pass a public method name followed by its arguments. The first component or method result is returned.
+Pass options to initialize each matched element or a method name followed by its arguments. The call returns the first instance or method result and does not support chaining. Calling `dispose` skips elements without an instance. Other methods initialize missing instances automatically.
 
-Calling the plugin on an uninitialized table initializes it first. Mutators return `void` rather than a chainable QuerySet.
+Table mutators return `void`.
 
 ## Accessibility
 
@@ -819,7 +820,7 @@ Calling the plugin on an uninitialized table initializes it first. Mutators retu
 
 ## Customization
 
-Tables consumes `--ui-primary`, `--ui-secondary-color`, `--ui-border-color-translucent` and `--ui-border-width`. Its `.btn-table` class supplies UI 4 button state/focus tokens. Configure `inputStyle`, column `class`, or `Table.classes` for markup styling.
+Tables uses `--ui-primary`, `--ui-secondary-color`, `--ui-border-color-translucent` and `--ui-border-width`. The `.btn-table` class uses Frost UI’s button state and focus styles. Configure `inputStyle`, column `class`, or `Table.classes` for markup styling.
 
 `$table-sort-offset` controls the sort arrows’ distance from the logical inline end of the heading. See [Custom Sass builds](#custom-sass-builds) for configuration.
 
@@ -857,25 +858,9 @@ Load UI CSS first, then Tables CSS. UI supplies table and control styling. Set `
 
 ## Development
 
-Install dependencies with `npm ci`, then install Playwright browsers with `npx playwright install --with-deps`.
+From a source checkout, run `npm ci` and `npm run build`, then open [the demo](./demo/index.html) in your browser. The demo loads its dependencies from jsDelivr.
 
-```bash
-npm test
-npm run lint
-npm run build
-```
-
-`npm run lint` checks JavaScript, SCSS and unused Sass variables. Run `npm run lint:sass:unused` for the unused variable check alone.
-
-`npm test` rebuilds the bundles, runs the pagination, ZIP, and workbook unit tests once, then runs the browser suite in Chromium, Firefox, and WebKit. Both suites use Playwright. `npm run test:unit` runs without a browser or web server. `npm run test:browser` runs against the existing bundles, so rebuild after changing source files.
-
-After building, `npm run test:coverage` runs the unit and Chromium tests and writes combined coverage reports to `coverage/`.
-
-The test server uses port `3018` by default. Set `PORT` to use a different port.
-
-`npm run test:headed` and `npm run test:ui` also use the existing bundles and open headed browsers or the Playwright UI.
-
-After building, open [`demo/index.html`](./demo/index.html) in your browser. The demo uses the local build and loads its dependencies from jsDelivr.
+See [Contributing](./CONTRIBUTING.md) for linting and test instructions.
 
 ## License
 
