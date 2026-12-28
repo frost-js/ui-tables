@@ -2516,7 +2516,7 @@ var Table = class extends BaseComponent {
 			const data = this.getExportData(options);
 			if (data) csv(options, data);
 		},
-		excel(options) {
+		async excel(options) {
 			const data = this.getExportData(options);
 			if (data) return excel(options, data);
 		},

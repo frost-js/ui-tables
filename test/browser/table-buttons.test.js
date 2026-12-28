@@ -229,6 +229,18 @@ test.describe('Table buttons', () => {
     });
 
     test.describe('excel', () => {
+        test('returns a promise for invalid columns and disposed tables', async ({ page }) => {
+            const result = await page.evaluate(async () => {
+                const table = UI.Table.init($.findOne('#table'), { data: [['Alice', 42]] });
+                const message = await UI.Table.buttons.excel.call(table, { columns: 42 }).catch((error) => error.message);
+                table.dispose();
+                const disposed = await UI.Table.buttons.excel.call(table, {}).then(() => true);
+                return { message, disposed };
+            });
+
+            expect(result).toEqual({ message: 'Export columns must be an array.', disposed: true });
+        });
+
         test('downloads a snapshot without CompressionStream', async ({ page }) => {
             const pending = page.waitForEvent('download');
             await page.evaluate(async () => {

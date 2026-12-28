@@ -342,7 +342,7 @@ export default class Table extends BaseComponent {
                 csv(options, data);
             }
         },
-        excel(options) {
+        async excel(options) {
             const data = this.getExportData(options);
 
             if (data) {

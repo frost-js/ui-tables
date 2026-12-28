@@ -2547,7 +2547,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				const data = this.getExportData(options);
 				if (data) csv(options, data);
 			},
-			excel(options) {
+			async excel(options) {
 				const data = this.getExportData(options);
 				if (data) return excel(options, data);
 			},

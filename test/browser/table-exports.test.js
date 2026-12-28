@@ -245,7 +245,7 @@ test.describe('Table export data', () => {
 
             await expect(page.locator('tbody td')).toHaveText(['Remote', '1']);
 
-            const result = await page.evaluate(() => {
+            const result = await page.evaluate(async () => {
                 const table = UI.Table.init($.findOne('#table'));
                 const errors = [];
                 let calls = 0;
@@ -256,7 +256,7 @@ test.describe('Table export data', () => {
                 for (const scope of ['filtered', 'all']) {
                     for (const type of ['csv', 'excel', 'print']) {
                         try {
-                            UI.Table.buttons[type].call(table, { scope });
+                            await UI.Table.buttons[type].call(table, { scope });
                         } catch (error) {
                             errors.push({ name: `${type} (${scope})`, error: error.name });
                         }
